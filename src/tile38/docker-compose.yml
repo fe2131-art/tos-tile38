@@ -1,0 +1,158 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Tile38 image
+    # (tile38/tile38 on Docker
+    # Hub, the upstream
+    # project's own image),
+    # version-pinned to the
+    # 1.39.0 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not
+    # latest. The image is
+    # bundled unmodified.
+    # Tile38 is MIT licensed
+    # (upstream LICENSE bundled
+    # verbatim as
+    # upstream-LICENSE.txt), and
+    # the Tile38 name is a
+    # trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages). It is
+    # a real-time geospatial and
+    # geofencing database in one
+    # container: points and
+    # GeoJSON objects, spatial
+    # searches and geofence
+    # monitors, with no external
+    # database. There is no web
+    # interface.
+    image: tile38/tile38:1.39.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The app data folder's
+    # data/ subfolder is mounted
+    # at /data and holds the
+    # append-only data file, the
+    # server config and the
+    # generated password file
+    # (.requirepass, see the
+    # entrypoint below). Privacy:
+    # anyone who can read the
+    # app data folder can read
+    # your location data and the
+    # password; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # them (disclosed in all 26
+    # languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # One host port: Tile38
+    # clients (Redis RESP, HTTP,
+    # telnet or websocket
+    # protocol) connect to
+    # <NAS>:18575, forwarded to
+    # port 9851 in the
+    # container. Access is
+    # password-protected: clients
+    # must AUTH with the
+    # password generated on
+    # first start into
+    # data/.requirepass in the
+    # app data folder; there is
+    # no default credential and
+    # no unauthenticated access
+    # to data. The protocol is
+    # unencrypted, so use it
+    # only on a trusted LAN and
+    # never expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages).
+    ports:
+      - "18575:9851"
+    # No secret is written in
+    # this file. The password is
+    # generated randomly on
+    # first start by the
+    # entrypoint wrapper below
+    # and kept in
+    # /data/.requirepass
+    # (mode 600). Third-party
+    # API disclosure: Tile38
+    # sends nothing to third
+    # parties by default (no
+    # telemetry); geofence
+    # webhooks (SETHOOK) send
+    # event data to a URL, and
+    # replication connects to
+    # another Tile38 server,
+    # only when the
+    # administrator configures
+    # them (disclosed in the
+    # .lang in all 26
+    # languages).
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    # The upstream image starts
+    # with no password, so this
+    # entrypoint wrapper adds
+    # one: on first start it
+    # generates a random
+    # password, saves it as
+    # .requirepass in the app
+    # data folder and writes it
+    # as requirepass (with
+    # protected-mode on) into
+    # the server config file
+    # /data/config; on later
+    # starts it reuses both
+    # files. It then hands /data
+    # and those files to the
+    # image's own tile38 user
+    # (100:101) and drops to
+    # that user with setpriv
+    # before exec'ing
+    # tile38-server. Keep
+    # .requirepass and config
+    # private and backed up
+    # with the data folder:
+    # anyone who can read them
+    # has full access to the
+    # database.
+    entrypoint: ["sh", "-c", "if [ ! -s /data/.requirepass ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /data/.requirepass && chmod 600 /data/.requirepass; fi; if [ ! -s /data/config ]; then printf '{\"requirepass\":\"%s\",\"protected-mode\":\"yes\"}\\n' \"$(cat /data/.requirepass)\" > /data/config && chmod 600 /data/config; fi; chown 100:101 /data /data/.requirepass /data/config; exec setpriv --reuid=100 --regid=101 --clear-groups tile38-server -d /data"]
+    user: "0:0"
+    # user: "0:0" is DELIBERATE
+    # for the entrypoint wrapper
+    # only: it must generate the
+    # password into the app
+    # data folder and hand
+    # /data to the image's
+    # tile38 user (100:101),
+    # then drops privileges
+    # with setpriv to that
+    # unprivileged user for
+    # Tile38 itself. This root
+    # exemption is disclosed in
+    # the .lang in all 26
+    # languages.
+    # Healthcheck: the image's
+    # own tile38-cli must get a
+    # PONG from the server on
+    # loopback (verified live;
+    # PING is answered before
+    # AUTH, while data commands
+    # require the password).
+    healthcheck:
+      test: ["CMD-SHELL", "tile38-cli ping | grep -q pong || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+x-app-meta:
+  web:
+    port: 18575
+    protocol: http
