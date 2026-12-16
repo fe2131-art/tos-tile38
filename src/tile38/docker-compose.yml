@@ -109,12 +109,11 @@ services:
     # the server config file
     # /data/config; on later
     # starts it reuses both
-    # files. It then hands /data
-    # and those files to the
-    # image's own tile38 user
-    # (100:101) and drops to
-    # that user with setpriv
-    # before exec'ing
+    # files. The wrapper itself
+    # runs as the image's own
+    # tile38 user (100:101) and
+    # generates the password as
+    # that user before exec'ing
     # tile38-server. Keep
     # .requirepass and config
     # private and backed up
@@ -122,22 +121,16 @@ services:
     # anyone who can read them
     # has full access to the
     # database.
-    entrypoint: ["sh", "-c", "if [ ! -s /data/.requirepass ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /data/.requirepass && chmod 600 /data/.requirepass; fi; if [ ! -s /data/config ]; then printf '{\"requirepass\":\"%s\",\"protected-mode\":\"yes\"}\\n' \"$(cat /data/.requirepass)\" > /data/config && chmod 600 /data/config; fi; chown 100:101 /data /data/.requirepass /data/config; exec setpriv --reuid=100 --regid=101 --clear-groups tile38-server -d /data"]
-    user: "0:0"
-    # user: "0:0" is DELIBERATE
-    # for the entrypoint wrapper
-    # only: it must generate the
-    # password into the app
-    # data folder and hand
-    # /data to the image's
-    # tile38 user (100:101),
-    # then drops privileges
-    # with setpriv to that
-    # unprivileged user for
-    # Tile38 itself. This root
-    # exemption is disclosed in
-    # the .lang in all 26
-    # languages.
+    entrypoint: ["sh", "-c", "test -w /data || exit 1; if [ ! -s /data/.requirepass ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /data/.requirepass && chmod 600 /data/.requirepass; fi; if [ ! -s /data/config ]; then printf '{\"requirepass\":\"%s\",\"protected-mode\":\"yes\"}\\n' \"$(cat /data/.requirepass)\" > /data/config && chmod 600 /data/config; fi; exec tile38-server -d /data"]
+    user: "100:101"
+    # user: "100:101" (tile38, the
+    # image's own user): the
+    # entrypoint wrapper now runs as
+    # that user directly, generates
+    # the password into the app data
+    # folder as that user, and
+    # Tile38 itself runs as that
+    # user.
     # Healthcheck: the image's
     # own tile38-cli must get a
     # PONG from the server on
