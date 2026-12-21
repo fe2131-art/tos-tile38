@@ -81,18 +81,20 @@ services:
     # and kept in
     # /data/.requirepass
     # (mode 600). Third-party
-    # API disclosure: Tile38
-    # sends nothing to third
-    # parties by default (no
-    # telemetry); geofence
-    # webhooks (SETHOOK) send
-    # event data to a URL, and
-    # replication connects to
-    # another Tile38 server,
-    # only when the
-    # administrator configures
-    # them (disclosed in the
-    # .lang in all 26
+    # API disclosure: no
+    # endpoints are called by
+    # default (no telemetry, no
+    # version check, no update
+    # check); geofence webhooks
+    # (SETHOOK) POST event JSON
+    # to the administrator-chosen
+    # URL, and replication
+    # connects to the
+    # administrator-chosen
+    # Tile38 server, only when
+    # the administrator
+    # configures them (disclosed
+    # in the .lang in all 26
     # languages).
     environment:
       - TZ=${TZ:-Asia/Shanghai}
@@ -120,8 +122,23 @@ services:
     # with the data folder:
     # anyone who can read them
     # has full access to the
-    # database.
-    entrypoint: ["sh", "-c", "test -w /data || exit 1; if [ ! -s /data/.requirepass ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /data/.requirepass && chmod 600 /data/.requirepass; fi; if [ ! -s /data/config ]; then printf '{\"requirepass\":\"%s\",\"protected-mode\":\"yes\"}\\n' \"$(cat /data/.requirepass)\" > /data/config && chmod 600 /data/config; fi; exec tile38-server -d /data"]
+    # database. D18 (2026-12-21
+    # review): TOS may create
+    # the app data folder
+    # root-owned, so /data can
+    # be unwritable for 100:101
+    # and the old `test -w`
+    # guard exited 1 in a
+    # restart loop. The wrapper
+    # now falls back to a live
+    # directory /tmp/tile38-live
+    # /data when /data is not
+    # writable, importing any
+    # readable existing files
+    # first (cp -a, then chmod
+    # -R u+w so the copied live
+    # dir stays writable).
+    entrypoint: ["sh", "-c", "D=/data; if [ ! -w \"$D\" ]; then D=/tmp/tile38-live/data; mkdir -p \"$D\"; cp -a /data/. \"$D/\" 2>/dev/null || true; chmod -R u+w \"$D\" 2>/dev/null || true; fi; if [ ! -s \"$D/.requirepass\" ]; then head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' > \"$D/.requirepass\" && chmod 600 \"$D/.requirepass\"; fi; if [ ! -s \"$D/config\" ]; then printf '{\"requirepass\":\"%s\",\"protected-mode\":\"yes\"}\\n' \"$(cat \"$D/.requirepass\")\" > \"$D/config\" && chmod 600 \"$D/config\"; fi; exec tile38-server -d \"$D\""]
     user: "100:101"
     # user: "100:101" (tile38, the
     # image's own user): the
